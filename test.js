@@ -349,6 +349,25 @@ it('finds the last sourceMappingURL', function() {
   ]);
 });
 
+it('finds the last sourceMappingURL when it is a block comment', function() {
+  var sourceMap = createSingleLineSourceMap();
+  fs.writeFileSync('.generated.js.map', String(sourceMap));
+  fs.writeFileSync('.generated.js', [
+    'exports.test = function() { throw new Error("test"); };',
+    '//# sourceMappingURL=missing.map.js',
+    '/*# sourceMappingURL=.generated.js.map */'
+  ].join('\n'));
+  try {
+    delete require.cache[require.resolve('./.generated')];
+    assert.throws(require('./.generated').test, function(error) {
+      return /\.original\.js:1:1\)/.test(error.stack);
+    });
+  } finally {
+    fs.unlinkSync('.generated.js');
+    fs.unlinkSync('.generated.js.map');
+  }
+});
+
 it('maps original name from source', function() {
   var sourceMap = createEmptySourceMap();
   sourceMap.addMapping({
