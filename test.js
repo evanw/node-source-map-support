@@ -339,6 +339,77 @@ it('sourcesContent with data URL', function() {
   ]);
 });
 
+describe('gzip source maps on disk', function() {
+  var support = require('./source-map-support');
+  var zlib = require('zlib');
+  var path = require('path');
+
+  function withMap(name, data, test) {
+    var file = path.resolve('.' + name + '.js');
+    var map = file + '.map' + (name === 'magic' ? '' : '.gz');
+    fs.writeFileSync(file, 'module.exports = function run() { throw new Error("mapped"); };\n' +
+      '//# sourceMappingURL=' + path.basename(map));
+    try {
+      fs.writeFileSync(map, data);
+      test(file, map);
+    } finally {
+      delete require.cache[file];
+      fs.unlinkSync(file);
+      if (fs.existsSync(map)) fs.unlinkSync(map);
+    }
+  }
+
+  // Node 0.10 does not have the synchronous zlib methods.
+  if (zlib.gzipSync && zlib.gunzipSync) {
+    it('maps an exception through a relative .map.gz file', function() {
+      var map = createSingleLineSourceMap();
+      map.setSourceContent('.original.js', 'throw new Error("mapped");');
+      withMap('compressed', zlib.gzipSync(bufferFrom(String(map))), function(file) {
+        var err;
+        try {
+          require(file)();
+        } catch (e) {
+          err = e;
+        }
+        assert(err);
+        compareLines(err.stack.split(/\r\n|\n/), [
+          'Error: mapped',
+          /^    at .*\.original\.js:1:1\)?$/
+        ]);
+        assert(support.getErrorSource(err).indexOf('throw new Error("mapped");') !== -1);
+      });
+    });
+
+    it('recognizes gzip data in a .map file and caches decoded UTF-8 text', function() {
+      var map = createSingleLineSourceMap();
+      map.setSourceContent('.original.js', 'var café = "☕";');
+      var json = String(map);
+      withMap('magic', zlib.gzipSync(bufferFrom(json)), function(file, mapFile) {
+        var result = support.retrieveSourceMap(file);
+        assert.equal(result.map, json);
+        assert.equal(result.url, mapFile);
+        fs.unlinkSync(mapFile);
+        assert.equal(support.retrieveSourceMap(file).map, json);
+      });
+    });
+  }
+
+  it('leaves plain JSON with a gzip suffix alone', function() {
+    var map = String(createSingleLineSourceMap());
+    withMap('plain', map, function(file) {
+      assert.equal(support.retrieveSourceMap(file).map, map);
+    });
+  });
+
+  it('preserves generated locations when a gzip stream is truncated', function() {
+    withMap('broken', bufferFrom([0x1f, 0x8b, 0x08, 0]), function(file) {
+      var position = { source: file, line: 1, column: 5 };
+      assert.strictEqual(support.retrieveSourceMap(file), null);
+      assert.strictEqual(support.mapSourcePosition(position), position);
+    });
+  });
+});
+
 it('finds the last sourceMappingURL', function() {
   compareStackTrace(createMultiLineSourceMapWithSourcesContent(), [
     '//# sourceMappingURL=missing.map.js',  // NB: compareStackTrace adds another source mapping.

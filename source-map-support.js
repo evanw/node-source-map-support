@@ -93,6 +93,23 @@ function handlerExec(list) {
 
 var retrieveFile = handlerExec(retrieveFileHandlers);
 
+function readFile(path) {
+  // Keep the usual UTF-8 fast path for generated JavaScript.
+  if (!/\.(?:map|gz|gzip)$/i.test(path)) {
+    return fs.readFileSync(path, 'utf8');
+  }
+
+  // Read bytes before decoding. A packager can keep the original .map name,
+  // and a virtual filesystem may already have decompressed a .gz file.
+  var data = fs.readFileSync(path);
+  if (data[0] === 0x1f && data[1] === 0x8b) {
+    // Avoid including a zlib polyfill in browser bundles. Failures (including
+    // older Node versions without gunzipSync) follow the usual read error path.
+    data = dynamicRequire(module, 'zlib').gunzipSync(data);
+  }
+  return data.toString('utf8');
+}
+
 retrieveFileHandlers.push(function(path) {
   // Trim the path to make sure there is no extra whitespace.
   path = path.trim();
@@ -120,7 +137,7 @@ retrieveFileHandlers.push(function(path) {
       }
     } else if (fs.existsSync(path)) {
       // Otherwise, use the filesystem
-      contents = fs.readFileSync(path, 'utf8');
+      contents = readFile(path);
     }
   } catch (er) {
     /* ignore any errors */

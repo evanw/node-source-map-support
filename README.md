@@ -27,6 +27,18 @@ If multiple sourceMappingURL comments exist in one file, the last sourceMappingU
 respected (e.g. if a file mentions the comment in code, or went through multiple transpilers).
 The path should either be absolute or relative to the compiled file.
 
+On Node, you can point directly to a gzip-compressed source map:
+
+```js
+//# sourceMappingURL=path/to/source.map.gz
+```
+
+The built-in file reader checks the gzip header for `.map`, `.gz` and
+`.gzip` files. You can keep the original `.map` filename when packaging
+your code. The reader only opens the referenced path. Decompression uses
+Node's `zlib.gunzipSync`. If it is unavailable or the stream cannot be
+decompressed, the stack trace keeps the generated location.
+
 From here you have two options.
 
 ##### CLI Usage
