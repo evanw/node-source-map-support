@@ -80,9 +80,11 @@ function globalProcessExit(code) {
 }
 
 function handlerExec(list) {
-  return function(arg) {
+  return function(arg, skipFileCache) {
     for (var i = 0; i < list.length; i++) {
-      var ret = list[i](arg);
+      var ret = skipFileCache && list[i] === defaultRetrieveFile
+        ? defaultRetrieveFile(arg, skipFileCache)
+        : list[i](arg);
       if (ret) {
         return ret;
       }
@@ -93,7 +95,9 @@ function handlerExec(list) {
 
 var retrieveFile = handlerExec(retrieveFileHandlers);
 
-retrieveFileHandlers.push(function(path) {
+retrieveFileHandlers.push(defaultRetrieveFile);
+
+function defaultRetrieveFile(path, skipFileCache) {
   // Trim the path to make sure there is no extra whitespace.
   path = path.trim();
   if (/^file:/.test(path)) {
@@ -126,8 +130,9 @@ retrieveFileHandlers.push(function(path) {
     /* ignore any errors */
   }
 
-  return fileContentsCache[path] = contents;
-});
+  if (!skipFileCache) fileContentsCache[path] = contents;
+  return contents;
+}
 
 // Support URLs relative to a directory, but be careful about a protocol prefix
 // in case we are in the browser (i.e. directories may start with "http://" or "file:///")
@@ -165,8 +170,9 @@ function retrieveSourceMapURL(source) {
      }
   }
 
-  // Get the URL of the source map
-  fileData = retrieveFile(source);
+  // Node can read the source again if it needs to display an error snippet.
+  // A source-map URL lookup alone does not need to retain the file.
+  fileData = retrieveFile(source, fs && !isInBrowser());
   var re = /(?:\/\/[@#][\s]*sourceMappingURL=([^\s'"]+)[\s]*$)|(?:\/\*[@#][\s]*sourceMappingURL=([^\s*'"]+)[\s]*(?:\*\/)[\s]*$)/mg;
   // Keep executing the search to find the *last* sourceMappingURL to avoid
   // picking up sourceMappingURLs from comments, strings, etc.

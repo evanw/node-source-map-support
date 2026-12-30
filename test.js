@@ -511,6 +511,23 @@ it('missing source maps should also be cached', function(done) {
   ]);
 });
 
+it('does not retain generated file contents after looking for a missing source map', function() {
+  var sms = require('./source-map-support');
+  var path = require('path');
+  var filename = path.join(require('os').tmpdir(), 'source-map-support-' +
+    process.pid + '-' + require('crypto').randomBytes(16).toString('hex') + '.js');
+  var position = { source: filename, line: 1, column: 0 };
+  fs.writeFileSync(filename, 'old source', { flag: 'wx' });
+  try {
+    assert.deepEqual(sms.mapSourcePosition(position), position);
+    fs.writeFileSync(filename, 'new source');
+    var error = { stack: 'Error: test\n    at test (' + filename + ':1:1)' };
+    assert.equal(sms.getErrorSource(error), filename + ':1\nnew source\n^');
+  } finally {
+    fs.unlinkSync(filename);
+  }
+});
+
 it('should consult all retrieve source map providers', function(done) {
   compareStdout(done, createSingleLineSourceMap(), [
     '',
